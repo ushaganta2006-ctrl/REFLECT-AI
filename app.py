@@ -1,6 +1,6 @@
 from flask import Flask, render_template, redirect, flash, url_for, request
 from forms import RegistrationForm , LoginForm
-from flask_sqlalchemy import SQLAlchemy
+from extensions import db
 
 import markdown
 import os
@@ -14,11 +14,15 @@ API_KEY = os.getenv("GOOGLE_API_KEY")
 client = genai.Client(api_key=API_KEY)
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = '10a4d399f8b982b1d377b56e5e2b6ebc'
+app.config['SECRET_KEY'] = os.getenv("SECRET_KEY")
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///site.db'
-db = SQLAlchemy(app)
+
+db.init_app(app)
+
 
 from models import Reflection
+with app.app_context():
+    db.create_all()
 
 @app.route('/')
 @app.route('/home')
@@ -144,6 +148,7 @@ def reflect():
                 latest_reflection_id = new_reflection.id
 
             except Exception as e:
+                app.logger.exception("Reflection generation failed")
                 ai_response = "⚠️ Something went wrong."
 
     return render_template('reflect.html',title='Reflect',ai_response=ai_response,latest_reflection_id=latest_reflection_id)
@@ -163,12 +168,5 @@ def bookmark():
 
     return render_template("bookmark.html", reflections=saved_reflections)
 
-with app.app_context():
-    Reflection.query.filter(Reflection.id.in_([1,2]))\
-        .delete(synchronize_session=False)
-    db.session.commit()
-
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
     app.run(host="0.0.0.0", port = 5000, debug=True)
